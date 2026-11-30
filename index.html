@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sisters in Conversation</title>
+<style>body{font:16px system-ui;margin:0;background:#f4f8fb;color:#173a57}main{max-width:780px;margin:auto;padding:28px}section{background:white;border:1px solid #ddd;padding:20px;margin:18px 0;border-radius:12px}label{display:block;margin:10px 0}input,select,textarea,button{font:inherit;padding:8px}input,select,textarea{width:95%;box-sizing:border-box}button{background:#176aaa;color:white;border:0;border-radius:6px;cursor:pointer}li{margin-bottom:10px}small{color:#555}</style></head>
+<body><main><h1>Spelman Sisterhood Network</h1><p>Local prototype with fictional profiles. No real user accounts or personal data.</p>
+<section><h2>Discover Alumnae</h2><ul id="directory"></ul><label>Available time<select id="slot"></select></label>
+<label>Sample student name<input id="student" value="Demo Student"></label>
+<label>Question<textarea id="question" maxlength="500">What advice would you give a student entering your field?</textarea></label><button id="send">Request coffee chat</button></section>
+<section><h2>Request pipeline and alumna desk</h2><ul id="requests"></ul></section>
+<p id="status" role="status"></p></main>
+<script>
+const el=id=>document.getElementById(id);
+async function api(url, options){const r=await fetch(url,options);const data=await r.json();if(!r.ok)throw Error(data.error||"Request failed");return data;}
+async function refresh(){
+  const people=await api('/alumnae');el('directory').replaceChildren();el('slot').replaceChildren();
+  for(const a of people){const li=document.createElement('li');li.textContent=a.name+' | '+a.field+' | '+a.time;el('directory').append(li);const o=document.createElement('option');o.value=a.slot_id;o.textContent=a.name+' • '+a.time;el('slot').append(o)}
+  const requests=await api('/requests');el('requests').replaceChildren();
+  for(const r of requests){const li=document.createElement('li');li.textContent=r.student+' → '+r.alumna+' | '+r.question+' | '+r.status+' ';
+    if(r.status==='pending'){const b=document.createElement('button');b.textContent='Accept request';b.onclick=async()=>{try{await api('/requests/'+r.id+'/accept',{method:'PATCH'});el('status').textContent='Meeting confirmed';await refresh()}catch(e){el('status').textContent=e.message}};li.append(b)}el('requests').append(li)}
+}
+el('send').onclick=async()=>{try{await api('/requests',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slot_id:Number(el('slot').value),student:el('student').value,question:el('question').value})});el('status').textContent='Request sent';await refresh()}catch(e){el('status').textContent=e.message}};
+refresh().catch(e=>el('status').textContent=e.message);
+</script></body></html>
