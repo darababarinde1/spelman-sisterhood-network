@@ -41,5 +41,15 @@ class BookingTest(unittest.TestCase):
         self.assertEqual(first.post("/reset").status_code,200)
         self.assertEqual(first.get("/requests").get_json(),[])
 
+    def test_original_sample_profiles_and_photos(self):
+        app=create_app(Path(self.temp.name)/"public.db",public_demo=True)
+        client=app.test_client()
+        self.assertEqual(len(client.get("/profiles").get_json()),7)
+        self.assertEqual(client.post("/alumnae",json={"name":"Sample Alumna C"}).status_code,201)
+        self.assertEqual(len(client.get("/profiles").get_json()),8)
+        with client.get("/photos/hero.jpg") as result:
+            self.assertEqual(result.status_code,200)
+            self.assertEqual(result.content_type,"image/jpeg")
+
 if __name__=="__main__":
     unittest.main()

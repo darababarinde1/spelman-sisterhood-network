@@ -6,6 +6,7 @@ import sqlite3
 from flask import Flask, jsonify, request, send_from_directory, session, g
 
 ROOT = Path(__file__).resolve().parent
+PHOTO_NAMES = {"hero.jpg", "sisterhood-portrait.jpg", "student-life.jpg", "alumnae.jpg", "classroom.jpg", "sweaters.jpg", "campus-style.jpg", "community.jpg", "campus-reading.jpg"}
 
 def create_app(database=ROOT / "demo.db", public_demo=False):
     app = Flask(__name__)
@@ -27,6 +28,16 @@ def create_app(database=ROOT / "demo.db", public_demo=False):
         INSERT OR IGNORE INTO alumnae VALUES (1,'Sample Alumna A','Software Engineering'), (2,'Sample Alumna B','Consulting');
         INSERT OR IGNORE INTO slots VALUES (1,1,'Tuesday 3 PM ET'), (2,2,'Thursday 12 PM ET');
             """)
+            if public_demo:
+                db.executescript("""
+                    INSERT OR IGNORE INTO alumnae VALUES
+                        (4,'Sample Alumna D','Biotech'),(5,'Sample Alumna E','Finance'),
+                        (6,'Sample Alumna F','Finance'),(7,'Sample Alumna G','Media'),
+                        (8,'Sample Alumna H','Software Engineering');
+                    INSERT OR IGNORE INTO slots VALUES
+                        (4,4,'Wednesday 10 AM ET'),(5,5,'Friday 2 PM ET'),
+                        (6,6,'Tuesday 3 PM ET'),(8,8,'Thursday 12 PM ET');
+                """)
 
     if public_demo:
         @app.before_request
@@ -75,6 +86,12 @@ def create_app(database=ROOT / "demo.db", public_demo=False):
     def home():
         return send_from_directory(ROOT, "index.html")
 
+    @app.get("/photos/<name>")
+    def photo(name):
+        if name not in PHOTO_NAMES:
+            return jsonify(error="Photo not found."),404
+        return send_from_directory(ROOT, name)
+
     @app.post("/reset")
     def reset():
         if not public_demo: return jsonify(error="Reset is available in the hosted demo."),400
@@ -102,7 +119,7 @@ def create_app(database=ROOT / "demo.db", public_demo=False):
         student = data.get("student")
         question = data.get("question")
         slot = data.get("slot_id")
-        if public_demo and (student not in ("Sample Student A", "Sample Student B") or question not in ("What skills should I build?", "How should I prepare for interviews?")):
+        if public_demo and (student not in ("Sample Student A", "Sample Student B", "Sample Student C") or question not in ("What skills should I build?", "How should I prepare for interviews?")):
             return jsonify(error="Choose fictional demo details."),400
         if type(slot) is not int: return jsonify(error="Choose an available time."),400
         if not isinstance(student,str) or not isinstance(question,str) or not student.strip() or not question.strip() or len(student)>80 or len(question)>500:
