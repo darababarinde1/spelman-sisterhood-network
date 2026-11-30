@@ -23,5 +23,23 @@ class BookingTest(unittest.TestCase):
     def test_empty_question(self):
         self.assertEqual(self.client.post("/requests",json={"student":"Demo","question":"","slot_id":1}).status_code,400)
 
+    def test_profile_and_availability(self):
+        profile=self.client.post("/alumnae",json={"name":"Sample Alumna C"})
+        self.assertEqual(profile.status_code,201)
+        aid=profile.get_json()["id"]
+        self.assertEqual(self.client.post(f"/alumnae/{aid}/slots",json={"time":"Friday 2 PM ET"}).status_code,201)
+        self.assertEqual(self.client.post(f"/alumnae/{aid}/slots",json={"time":"Friday 2 PM ET"}).status_code,409)
+        self.assertTrue(any(r["name"]=="Sample Alumna C" for r in self.client.get("/alumnae").get_json()))
+
+    def test_public_demo_isolation(self):
+        app=create_app(Path(self.temp.name)/"public.db",public_demo=True)
+        first,second=app.test_client(),app.test_client()
+        result=first.post("/requests",json={"student":"Sample Student A","question":"What skills should I build?","slot_id":1})
+        self.assertEqual(result.status_code,201)
+        self.assertEqual(second.get("/requests").get_json(),[])
+        self.assertEqual(first.post("/requests",json={"student":"personal data","question":"What skills should I build?","slot_id":1}).status_code,400)
+        self.assertEqual(first.post("/reset").status_code,200)
+        self.assertEqual(first.get("/requests").get_json(),[])
+
 if __name__=="__main__":
     unittest.main()

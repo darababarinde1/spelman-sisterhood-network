@@ -2,22 +2,28 @@
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sisters in Conversation</title>
 <style>body{font:16px system-ui;margin:0;background:#f4f8fb;color:#173a57}main{max-width:780px;margin:auto;padding:28px}section{background:white;border:1px solid #ddd;padding:20px;margin:18px 0;border-radius:12px}label{display:block;margin:10px 0}input,select,textarea,button{font:inherit;padding:8px}input,select,textarea{width:95%;box-sizing:border-box}button{background:#176aaa;color:white;border:0;border-radius:6px;cursor:pointer}li{margin-bottom:10px}small{color:#555}</style></head>
-<body><main><h1>Spelman Sisterhood Network</h1><p>Local prototype with fictional profiles. No real user accounts or personal data.</p>
+<body><main><h1>Spelman Sisterhood Network</h1><p>Senior Design demo. Use the fictional profiles and questions below. This is not a real scheduling service. Your demo is separate from other visitors.</p><button id="reset">Start a fresh demo</button>
+<section><h2>Alumna desk</h2><p>Create a sample product management profile and open a time for a conversation.</p><button id="profile">Add Sample Alumna C</button><label>Alumna<select id="alumna"></select></label><label>Open a time<select id="time"><option>Wednesday 10 AM ET</option><option>Friday 2 PM ET</option></select></label><button id="availability">Open time</button></section>
 <section><h2>Discover Alumnae</h2><ul id="directory"></ul><label>Available time<select id="slot"></select></label>
-<label>Sample student name<input id="student" value="Demo Student"></label>
-<label>Question<textarea id="question" maxlength="500">What advice would you give a student entering your field?</textarea></label><button id="send">Request coffee chat</button></section>
+<label>Sample student<select id="student"><option>Sample Student A</option><option>Sample Student B</option></select></label>
+<label>Question<select id="question"><option>What skills should I build?</option><option>How should I prepare for interviews?</option></select></label><button id="send">Request coffee chat</button></section>
 <section><h2>Request pipeline and alumna desk</h2><ul id="requests"></ul></section>
 <p id="status" role="status"></p></main>
 <script>
 const el=id=>document.getElementById(id);
 async function api(url, options){const r=await fetch(url,options);const data=await r.json();if(!r.ok)throw Error(data.error||"Request failed");return data;}
 async function refresh(){
+  const profiles=await api('/profiles');el('alumna').replaceChildren();for(const a of profiles){const o=document.createElement('option');o.value=a.id;o.textContent=a.name+' | '+a.field;el('alumna').append(o)}
   const people=await api('/alumnae');el('directory').replaceChildren();el('slot').replaceChildren();
   for(const a of people){const li=document.createElement('li');li.textContent=a.name+' | '+a.field+' | '+a.time;el('directory').append(li);const o=document.createElement('option');o.value=a.slot_id;o.textContent=a.name+' • '+a.time;el('slot').append(o)}
   const requests=await api('/requests');el('requests').replaceChildren();
   for(const r of requests){const li=document.createElement('li');li.textContent=r.student+' → '+r.alumna+' | '+r.question+' | '+r.status+' ';
     if(r.status==='pending'){const b=document.createElement('button');b.textContent='Accept request';b.onclick=async()=>{try{await api('/requests/'+r.id+'/accept',{method:'PATCH'});el('status').textContent='Meeting confirmed';await refresh()}catch(e){el('status').textContent=e.message}};li.append(b)}el('requests').append(li)}
 }
+async function post(url,data){return api(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});}
+el('profile').onclick=async()=>{try{await post('/alumnae',{name:'Sample Alumna C'});el('status').textContent='Profile created';await refresh()}catch(e){el('status').textContent=e.message}};
+el('availability').onclick=async()=>{try{await post('/alumnae/'+el('alumna').value+'/slots',{time:el('time').value});el('status').textContent='Time opened';await refresh()}catch(e){el('status').textContent=e.message}};
+el('reset').onclick=async()=>{try{await post('/reset',{});await refresh();el('status').textContent='Fresh demo ready'}catch(e){el('status').textContent=e.message}};
 el('send').onclick=async()=>{try{await api('/requests',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slot_id:Number(el('slot').value),student:el('student').value,question:el('question').value})});el('status').textContent='Request sent';await refresh()}catch(e){el('status').textContent=e.message}};
 refresh().catch(e=>el('status').textContent=e.message);
 </script></body></html>
