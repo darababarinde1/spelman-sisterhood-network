@@ -9,7 +9,7 @@ Senior Design project. The project connects Spelman students with alumnae for sh
 3. Run `python app.py`.
 4. Open http://localhost:5000.
 
-Add Sample Alumna C, select her profile and open a sample time. Choose the new time in Discover Alumnae, send a sample question and accept the request. The booked time disappears from the directory. Click Start a fresh demo to restart the walkthrough. The sample database is temporary and not intended for production use.
+Choose Continue as an alumna, add Sample Alumna C and open a sample time. Switch role to the student, browse Discover Alumnae, choose Ask for 15 minutes and send a sample question. Switch back to the alumna desk and lock the time. The booked time disappears from the directory and My Pipeline shows the result. Click Fresh demo to restart the walkthrough. The sample database is temporary and not intended for production use.
 
 ## Tests
 
@@ -21,4 +21,4 @@ Use a Python web service with build command `pip install -r requirements.txt` an
 
 ## Next steps
 
-Connect the previously designed React interface to the backend. Add real accounts, role checks, PostgreSQL storage and tests for concurrent bookings before allowing real students or alumnae to use the app. No real user data is included in this demonstration.
+The demo uses the original design's colors, typography, role navigation and cards, connected to Flask. Add real accounts, role checks, PostgreSQL storage and tests for concurrent bookings before allowing real students or alumnae to use the app. The prep studio, resume notes and referrals are planned features. No real user data is included in this demonstration.
