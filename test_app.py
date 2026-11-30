@@ -51,5 +51,25 @@ class BookingTest(unittest.TestCase):
             self.assertEqual(result.status_code,200)
             self.assertEqual(result.content_type,"image/jpeg")
 
+    def test_demo_authentication_and_account_isolation(self):
+        app=create_app(Path(self.temp.name)/"public.db",public_demo=True,require_auth=True)
+        first,second=app.test_client(),app.test_client()
+        self.assertEqual(first.get("/profiles").status_code,401)
+        self.assertEqual(first.post("/auth/register",json={"username":"demo_test_a","password":"short"}).status_code,400)
+        credentials={"username":"demo_test_a","password":"fictional-test-password"}
+        self.assertEqual(first.post("/auth/register",json=credentials).status_code,201)
+        self.assertEqual(first.get("/auth/status").get_json()["username"],"demo_test_a")
+        self.assertEqual(first.post("/requests",json={"student":"Sample Student A","question":"What skills should I build?","slot_id":1}).status_code,201)
+        self.assertEqual(first.post("/auth/logout",json={}).status_code,200)
+        self.assertEqual(first.get("/requests").status_code,401)
+        self.assertEqual(first.post("/auth/login",json={**credentials,"password":"wrong-password"}).status_code,401)
+        self.assertEqual(first.post("/auth/login",json=credentials).status_code,200)
+        self.assertEqual(len(first.get("/requests").get_json()),1)
+        self.assertEqual(second.post("/auth/register",json={"username":"demo_test_b","password":"another-test-password"}).status_code,201)
+        self.assertEqual(second.get("/requests").get_json(),[])
+        self.assertEqual(first.post("/reset",json={}).status_code,200)
+        self.assertEqual(first.get("/auth/status").get_json()["username"],"demo_test_a")
+        self.assertEqual(first.get("/requests").get_json(),[])
+
 if __name__=="__main__":
     unittest.main()

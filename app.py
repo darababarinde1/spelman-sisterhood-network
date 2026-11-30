@@ -3,14 +3,99 @@ import os
 import secrets
 from uuid import uuid4
 import sqlite3
+import re
+from datetime import timedelta
+from collections import defaultdict, deque
+from time import monotonic
 from flask import Flask, jsonify, request, send_from_directory, session, g
+from werkzeug.security import generate_password_hash, check_password_hash
 
 ROOT = Path(__file__).resolve().parent
 PHOTO_NAMES = {"hero.jpg", "sisterhood-portrait.jpg", "student-life.jpg", "alumnae.jpg", "classroom.jpg", "sweaters.jpg", "campus-style.jpg", "community.jpg", "campus-reading.jpg"}
 
-def create_app(database=ROOT / "demo.db", public_demo=False):
+def create_app(database=ROOT / "demo.db", public_demo=False, require_auth=False):
     app = Flask(__name__)
-    app.config.update(SECRET_KEY=os.environ.get("SECRET_KEY") or secrets.token_hex(32), MAX_CONTENT_LENGTH=4096, SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
+    app.config.update(SECRET_KEY=os.environ.get("SECRET_KEY") or secrets.token_hex(32), MAX_CONTENT_LENGTH=4096, SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_SECURE=bool(os.environ.get("RENDER")), PERMANENT_SESSION_LIFETIME=timedelta(hours=8))
+    accounts=Path(database).parent / "demo_accounts.db"
+    attempts=defaultdict(deque)
+
+    def account_db():
+        db=sqlite3.connect(accounts,timeout=10)
+        db.row_factory=sqlite3.Row
+        return db
+
+    if require_auth:
+        with account_db() as db:
+            db.execute("CREATE TABLE IF NOT EXISTS accounts (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, demo_id TEXT NOT NULL)")
+
+    def current_account():
+        uid=session.get("account_id")
+        if not uid: return None
+        with account_db() as db:
+            return db.execute("SELECT id,username,demo_id FROM accounts WHERE id=?",(uid,)).fetchone()
+
+    def auth_input():
+        data=request.get_json(silent=True)
+        if not isinstance(data,dict): return None,None
+        username,password=data.get("username"),data.get("password")
+        if not isinstance(username,str) or not isinstance(password,str): return None,None
+        return username.strip().lower(),password
+
+    def throttle():
+        now=monotonic()
+        key=request.remote_addr or "unknown"
+        if len(attempts)>1000:
+            for old in list(attempts):
+                if not attempts[old] or now-attempts[old][-1]>60: attempts.pop(old,None)
+            if len(attempts)>2000: return False
+        entries=attempts[key]
+        while entries and now-entries[0]>60: entries.popleft()
+        if len(entries)>=10: return False
+        entries.append(now)
+        return True
+
+    @app.get("/auth/status")
+    def auth_status():
+        account=current_account() if require_auth else None
+        return jsonify(required=require_auth,username=account["username"] if account else None)
+
+    @app.post("/auth/register")
+    def register():
+        if not require_auth: return jsonify(error="Authentication is not enabled."),404
+        if not throttle(): return jsonify(error="Too many attempts. Please wait a minute."),429
+        username,password=auth_input()
+        if not username or not re.fullmatch(r"[a-z0-9_]{3,32}",username) or not password or not 12<=len(password)<=128:
+            return jsonify(error="Use a fictional username (3 to 32 letters, numbers or underscores) and a unique demo password of at least 12 characters."),400
+        uid=uuid4().hex
+        password_hash=generate_password_hash(password)
+        try:
+            with account_db() as db:
+                db.execute("BEGIN IMMEDIATE")
+                if db.execute("SELECT COUNT(*) FROM accounts").fetchone()[0]>=1000:
+                    return jsonify(error="The demo account limit has been reached."),503
+                db.execute("INSERT INTO accounts VALUES (?,?,?,?)",(uid,username,password_hash,uuid4().hex))
+        except sqlite3.IntegrityError:
+            return jsonify(error="That username is already in use."),409
+        session.clear();session["account_id"]=uid;session.permanent=True
+        return jsonify(username=username),201
+
+    @app.post("/auth/login")
+    def login():
+        if not require_auth: return jsonify(error="Authentication is not enabled."),404
+        if not throttle(): return jsonify(error="Too many attempts. Please wait a minute."),429
+        username,password=auth_input()
+        if not username or not password or len(password)>128: return jsonify(error="Invalid username or password."),401
+        with account_db() as db:
+            account=db.execute("SELECT id,password_hash FROM accounts WHERE username=?",(username,)).fetchone()
+        if not account or not check_password_hash(account["password_hash"],password):
+            return jsonify(error="Invalid username or password."),401
+        session.clear();session["account_id"]=account["id"];session.permanent=True
+        return jsonify(username=username)
+
+    @app.post("/auth/logout")
+    def logout():
+        session.clear()
+        return jsonify(status="signed out")
     def connect():
         conn = sqlite3.connect(g.demo_db if public_demo else database, timeout=10)
         conn.row_factory = sqlite3.Row
@@ -42,11 +127,18 @@ def create_app(database=ROOT / "demo.db", public_demo=False):
     if public_demo:
         @app.before_request
         def demo_session():
-            if "demo_id" not in session:
-                session["demo_id"] = uuid4().hex
+            if require_auth and (request.path=="/" or request.path.startswith("/photos/") or request.path.startswith("/auth/") or request.path=="/favicon.ico"):
+                return None
+            if require_auth:
+                account=current_account()
+                if account is None: return jsonify(error="Please sign in first."),401
+                demo_id=account["demo_id"]
+            else:
+                if "demo_id" not in session: session["demo_id"] = uuid4().hex
+                demo_id=session["demo_id"]
             folder = Path(database).parent / "demo_sessions"
             folder.mkdir(exist_ok=True)
-            g.demo_db = folder / (session["demo_id"] + ".db")
+            g.demo_db = folder / (demo_id + ".db")
             initialize()
     else:
         initialize()
@@ -95,7 +187,10 @@ def create_app(database=ROOT / "demo.db", public_demo=False):
     @app.post("/reset")
     def reset():
         if not public_demo: return jsonify(error="Reset is available in the hosted demo."),400
-        session.clear()
+        if require_auth:
+            with account_db() as db:
+                db.execute("UPDATE accounts SET demo_id=? WHERE id=?",(uuid4().hex,session["account_id"]))
+        else: session.clear()
         return jsonify(status="reset")
 
     @app.get("/alumnae")
@@ -154,4 +249,4 @@ def create_app(database=ROOT / "demo.db", public_demo=False):
 
 
 if __name__ == "__main__":
-    create_app(public_demo=True).run(host="127.0.0.1",port=5000)
+    create_app(public_demo=True,require_auth=True).run(host="127.0.0.1",port=5000)
