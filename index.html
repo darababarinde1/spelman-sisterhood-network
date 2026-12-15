@@ -53,4 +53,6 @@ el('logout').onclick=async()=>{try{await post('/auth/logout',{});authUser=null;p
 el('reset').onclick=async()=>{try{await post('/reset',{});home();await refresh();toast('Fresh demo ready.')}catch(e){toast(e.message)}};
 el('search').oninput=renderDirectory;el('track').onchange=renderDirectory;el('home').onclick=home;el('why-home').onclick=()=>show('why');const whyContinue=()=>role?show(role==='alumna'?'desk':'discover'):home();el('why-start').onclick=whyContinue;el('why-continue').onclick=whyContinue;el('switch').onclick=()=>enter(role==='student'?'alumna':'student');el('student-entry').onclick=()=>enter('student');el('alumna-entry').onclick=()=>enter('alumna');el('find').onclick=()=>show('discover');el('prep-find').onclick=()=>show('discover');el('close-dialog').onclick=()=>el('request-dialog').close();
 api('/auth/status').then(s=>{authRequired=s.required;authUser=s.username;authControls();if(!authRequired||authUser)refresh().catch(e=>toast(e.message))}).catch(e=>toast('Could not check account status. Please refresh.'));
-</script></body></html>
+</script>
+<script id="ze-snippet" src="https://static.zdassets.com/ekr/snippet.js?key=08949523-240f-4c2f-8925-1f2512b16c7e"></script>
+</body></html>
